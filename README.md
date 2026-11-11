@@ -470,6 +470,6 @@ for featuring `rust-motd` on [Linux Unplugged 428](https://linuxunplugged.com/42
 ## Footnotes
 <a id="footnote-1"></a>
 ¹: Certain components do have dependencies: `fail2ban` (`fail2ban`), `service_status` (`systemd`),
-`last_login` (`last`).
+`last_login` (`wtmpdb` on systems that use it instead of `/var/log/wtmp`).
 However, it would not make sense to request the status of a package that is not installed.
 [Furthermore, there are some caveats when compiling for minimal distributions like Alpine Linux.](#compiling-alpine)

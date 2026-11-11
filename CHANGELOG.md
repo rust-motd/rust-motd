@@ -23,6 +23,8 @@
 - Report `systemctl` failures instead of showing an empty service status
 - Fix the message for an empty `user-service-status` referring to system
   services
+- Fix `last-login` on systems that record logins with `wtmpdb` instead of
+  `/var/log/wtmp`, such as openSUSE
 
 ## [2.1.2] 2025-12-26
 

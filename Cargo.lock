@@ -1449,6 +1449,7 @@ dependencies = [
  "openssl",
  "regex",
  "serde",
+ "serde_json",
  "serde_plain",
  "shellexpand",
  "systemstat",
