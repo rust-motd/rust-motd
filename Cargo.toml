@@ -28,6 +28,7 @@ miette = { version="7.6.0", features=["fancy"] }
 openssl = { version = "0.10.82", features = ["vendored"] }
 regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 serde_plain = "1.0.2"
 shellexpand = "3.1.2"
 systemstat = "0.2.8"

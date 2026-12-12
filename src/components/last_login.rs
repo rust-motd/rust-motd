@@ -1,15 +1,19 @@
 use async_trait::async_trait;
-use chrono::{Local, TimeZone};
+use chrono::{DateTime, Local, TimeZone};
 use humantime::format_duration;
 use last_rs::{get_logins, Enter, Exit, LastError};
+use serde::Deserialize;
+use std::path::Path;
 use std::time::Duration;
 use termion::{color, style};
 use thiserror::Error;
+use time::error::ComponentRange as TimeComponentRangeError;
 use time::error::Format as TimeFormatError;
 use time::error::IndeterminateOffset as TimeIndeterminateOffsetError;
 use time::error::InvalidFormatDescription as TimeInvalidFormatDescriptionError;
+use time::OffsetDateTime;
 
-use crate::command::BetterCommandError;
+use crate::command::{BetterCommand, BetterCommandError};
 use crate::component::Component;
 use crate::config::global_config::GlobalConfig;
 use crate::constants::INDENT_WIDTH;
@@ -51,7 +55,13 @@ pub enum LastLoginError {
     IO(#[from] std::io::Error),
 
     #[error(transparent)]
+    Json(#[from] serde_json::Error),
+
+    #[error(transparent)]
     Last(#[from] LastError),
+
+    #[error(transparent)]
+    TimeComponentRange(#[from] TimeComponentRangeError),
 
     #[error(transparent)]
     TimeFormat(#[from] TimeFormatError),
@@ -61,6 +71,52 @@ pub enum LastLoginError {
 
     #[error(transparent)]
     TimeIndeterminateOffset(#[from] TimeIndeterminateOffsetError),
+}
+
+#[derive(Deserialize)]
+struct WtmpdbEntry {
+    user: String,
+    tty: String,
+    hostname: String,
+    login: String,
+    logout: String,
+}
+
+#[derive(Deserialize)]
+struct WtmpdbOutput {
+    entries: Vec<WtmpdbEntry>,
+}
+
+fn parse_wtmpdb_time(time: &str) -> Result<OffsetDateTime, LastLoginError> {
+    let time = DateTime::parse_from_str(time, "%FT%T%z")?;
+    Ok(OffsetDateTime::from_unix_timestamp(time.timestamp())?)
+}
+
+fn get_wtmpdb_logins() -> Result<Vec<Enter>, LastLoginError> {
+    let output = BetterCommand::new("wtmpdb")
+        .args(["last", "--json", "--time-format", "iso"])
+        .check_status_and_get_output_string()?;
+    let output: WtmpdbOutput = serde_json::from_str(&output)?;
+
+    output
+        .entries
+        .into_iter()
+        .map(|entry| {
+            let login_time = parse_wtmpdb_time(&entry.login)?;
+            let exit = match entry.logout.trim() {
+                "crash" => Exit::Crash(login_time),
+                logout => parse_wtmpdb_time(logout).map_or(Exit::StillLoggedIn, Exit::Logout),
+            };
+
+            Ok(Enter {
+                user: entry.user,
+                host: entry.hostname,
+                line: entry.tty,
+                login_time,
+                exit,
+            })
+        })
+        .collect()
 }
 
 fn format_entry(
@@ -108,17 +164,23 @@ impl LastLogin {
     pub fn print_or_error(self, global_config: &GlobalConfig) -> Result<(), LastLoginError> {
         println!("Last Login:");
 
+        let logins = if Path::new("/var/lib/wtmpdb/wtmp.db").exists() {
+            get_wtmpdb_logins()?
+        } else {
+            get_logins("/var/log/wtmp")?
+        };
+
         for User {
             username,
             num_logins,
         } in self.users
         {
             println!("{}{}:", " ".repeat(INDENT_WIDTH), username);
-            let entries = get_logins("/var/log/wtmp")?
-                .into_iter()
+            let entries = logins
+                .iter()
                 .filter(|entry| entry.user == username)
                 .take(num_logins)
-                .collect::<Vec<Enter>>();
+                .collect::<Vec<&Enter>>();
 
             let longest_location = entries.iter().map(|entry| entry.host.len()).max();
             match longest_location {
