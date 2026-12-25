@@ -167,6 +167,8 @@ impl LastLogin {
         let logins = if Path::new("/var/lib/wtmpdb/wtmp.db").exists() {
             get_wtmpdb_logins()?
         } else {
+            // Limitation: utmp-rs (used by last-rs) rejects the entire wtmp file if any
+            // record has a user name or host that is not valid UTF-8.
             get_logins("/var/log/wtmp")?
         };
 
